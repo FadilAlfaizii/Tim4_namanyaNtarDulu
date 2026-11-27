@@ -80,7 +80,7 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
     with torch.no_grad():
         val_probs = torch.sigmoid(m(X_val_t)).numpy()
 
-    # Tetapkan ambang prediksi dari data validasi untuk memaksimalkan F1
+    # Tetapkan ambang prediksi dari data validasi
     best_th = np.full(len(data.LABEL), 0.5)
     for c in range(len(data.LABEL)):
         dikenal = yva[:, c] != data.ANOTASI_TIDAK_PASTI

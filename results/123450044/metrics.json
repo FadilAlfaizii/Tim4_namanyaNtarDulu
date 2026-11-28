@@ -23,7 +23,7 @@
   "seed": 1,
   "data_hash": "4974a01ef218b520299f0a657d230eef",
   "model": "cnn",
-  "durasi_detik": 20.1,
+  "durasi_detik": 16.5,
   "perangkat": "cpu laptop",
   "n_val": 209,
   "n_test": 0

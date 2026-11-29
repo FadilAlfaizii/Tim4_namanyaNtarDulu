@@ -1,7 +1,3 @@
-"""Jalur TL (transfer learning) (contoh kunci). Arsitektur dan hiperparameter di model.py folder ini.
-
-    run.py --seed 1 [--final]
-"""
 from __future__ import annotations
 
 import argparse

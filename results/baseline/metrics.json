@@ -23,7 +23,7 @@
   "seed": 2026,
   "data_hash": "4974a01ef218b520299f0a657d230eef",
   "model": "mfcc_rf",
-  "durasi_detik": 0.598,
+  "durasi_detik": 0.304,
   "perangkat": "cpu",
   "n_val": 209,
   "n_test": 0

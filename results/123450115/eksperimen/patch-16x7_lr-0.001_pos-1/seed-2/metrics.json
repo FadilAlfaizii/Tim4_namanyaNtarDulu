@@ -23,7 +23,7 @@
   "seed": 2,
   "data_hash": "4974a01ef218b520299f0a657d230eef",
   "model": "trf",
-  "durasi_detik": 10.971,
+  "durasi_detik": 11.247,
   "perangkat": "cpu laptop",
   "n_val": 209,
   "n_test": 0

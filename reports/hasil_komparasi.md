@@ -8,3 +8,4 @@ Cakupan label dan F1 per kelas tercatat di `results/<nim>/metrics.json`.
 | 123450044 | cnn | 1 | 0.9362 | 0.9396 | — | 38.4 | cpu laptop |
 | 123450044 | cnn | 2 | 0.9569 | 0.9580 | — | 38.2 | cpu laptop |
 | 123450044 | cnn | 3 | 0.9665 | 0.9672 | — | 37.6 | cpu laptop |
+| 123450076 | tl | 1 | 0.8262 | 0.8423 | — | 68.6 | cpu laptop |

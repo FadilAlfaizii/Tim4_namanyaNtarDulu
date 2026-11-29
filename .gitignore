@@ -13,5 +13,11 @@ tim-04.pdf
 rencana/PERSETUJUAN-RENCANA-TIM04.md
 rencana/PERSIAPAN-TIM04-16-NOV.md
 # prediksi boleh di-commit (kecil); checkpoint model tidak
-results/12345*/pred_val.npy
-results/12345*/logit_val.npy
+*.wav
+*.jpg
+*.png
+*.mp4
+*.npz
+*.npy
+*.pt
+*.onnx

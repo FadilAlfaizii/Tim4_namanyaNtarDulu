@@ -53,7 +53,7 @@ Konfigurasi sementara terpilih memakai patch 16 × 7, learning rate 0,001, dan p
 | 16 × 7 | 0,9935 | 0,9936 | 0,9983 | 0,9951 ± 0,0028 |
 
 Hasil memakai tiga label alat. Simpangan baku menggambarkan variasi antar-seed pada satu
-split validasi. 
+split validasi.
 
 ## Reproduksi
 

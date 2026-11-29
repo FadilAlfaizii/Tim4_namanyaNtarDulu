@@ -1,7 +1,7 @@
 # Capstone Deep Learning — Tim 04
 
 Tim 04 mengerjakan **klasifikasi multi-label peristiwa suara di meja** untuk Capstone Deep
-Learning Program Studi Sains Data ITERA. Empat jalur model memakai rekaman meja dan protokol
+Learning Program Studi Sains Data ITERA. Tiga jalur model memakai rekaman meja dan protokol
 evaluasi yang sama. Setiap anggota bertanggung jawab atas satu keluarga model dan satu folder.
 
 ## Struktur
@@ -70,10 +70,33 @@ run_all.py         satu perintah: jalankan semua model dan rakit tabel komparasi
 | `cnn` | CNN (1D/2D sesuai data) | 05 |
 | `tl` | Transfer learning / fine-tuning model pralatih | 06 |
 | `trf` | Transformer encoder | 09 |
-| `ae` | Autoencoder → representasi untuk klasifikasi/regresi/anomali | — |
+
+Tim 04 memilih CNN, transfer learning, dan Transformer. Tim 04 tidak mengambil jalur autoencoder (`ae`).
 
 Pembimbing boleh menyesuaikan pilihan jalur dengan sifat data kasus tim. Syarat semua model:
 optimizer dengan alasan tertulis, ≥ 1 regularisasi, tuning hyperparameter dengan catatan
 pencarian, ≥ 2 ablation, 3 seed pada konfigurasi akhir.
 
 Lisensi: MIT. Repo ini masuk Galeri Capstone sebagai portofolio setelah semester berakhir.
+
+## Reproduksi demo alur data Tim 04
+
+Jalankan perintah berikut dari root repo di PowerShell.
+
+```powershell
+python -m pip install -r requirements.txt
+
+Get-FileHash data/tim04_sesi-20261116-084442.tar.gz -Algorithm SHA256
+
+python -c "from src.protokol.data import muat; xtr, ytr, xval, yval, _, _ = muat(sertakan_uji=False); print('Latih:', xtr.shape, ytr.shape); print('Validasi:', xval.shape, yval.shape)"
+
+python run_all.py --seeds 1
+
+Get-Content -Encoding utf8 reports/hasil_komparasi.md
+```
+
+Tabel komparasi memuat hasil validasi baseline MFCC + Random Forest (seed 2026) dan tiga
+jalur model (seed 1). `python run_all.py` untuk reproduksi tiga seed.
+
+Jika direktori cache PyTorch bawaan tidak bisa ditulis, jalankan
+`$env:TORCH_HOME = Join-Path $PWD 'data/.torch-cache'` sebelum menjalankan `run_all.py`.

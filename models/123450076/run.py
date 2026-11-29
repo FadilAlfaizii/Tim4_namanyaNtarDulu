@@ -1,7 +1,3 @@
-"""Jalur TL (transfer learning) (contoh kunci). Arsitektur dan hiperparameter di model.py folder ini.
-
-    run.py --seed 1 [--final]
-"""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +15,6 @@ from src.protokol import data  # noqa: E402  (protokol tim yang dibekukan)
 try:
     from src.tim import latih  # noqa: E402
 except ImportError:
-    # Modul pembantu mandiri jika src.tim belum disediakan secara global
     class _LatihHelper:
         @staticmethod
         def atur_seed(seed: int) -> None:
@@ -113,10 +108,9 @@ def main() -> None:
 
     latih.atur_seed(a.seed)
     t0 = time.time()
-    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
+    Xtr, ytr, Xva, yva, Xte, _ = data.muat(sertakan_uji=a.final)
 
-    # Penyesuaian tugas multi-label Tim 04: 7 keluaran dan dekode biner berbasis ambang
-    kodek = getattr(data, "KODEK", None)  # tugas multi-label (lihat src/protokol/kodek.py)
+    kodek = getattr(data, "KODEK", None)
     keluaran = kodek.n_keluaran if kodek else len(data.LABEL)
 
     jalur = muat_model()
@@ -136,7 +130,7 @@ def main() -> None:
     def dekode_multilabel(z: np.ndarray) -> np.ndarray:
         ambang = getattr(model, "ambang", 0.0)
         p = (z >= ambang).astype(np.int8)
-        p[:, :4] = 0  # label aksi belum teranotasi
+        p[:, :4] = 0
         return p
 
     dekode = kodek.dekode if kodek else dekode_multilabel
@@ -157,7 +151,7 @@ def main() -> None:
         **info,
     }
     latih.tulis_hasil(FOLDER, JALUR, a.seed, pred_val, pred_test, durasi, a.perangkat, tambahan)
-    np.save(AKAR / "results" / FOLDER / "logit_val.npy", logit_val)  # untuk analisis kesalahan (tidak di-commit)
+    np.save(AKAR / "results" / FOLDER / "logit_val.npy", logit_val)
 
 
 if __name__ == "__main__":

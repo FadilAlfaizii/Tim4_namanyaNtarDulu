@@ -1,6 +1,6 @@
 # Hasil komparasi (dibangkitkan run_all.py)
 
-Cakupan label dan F1 per kelas tercatat di `results/<nim>/metrics.json`.
+Dokumen ini memuat hasil komparasi antara model **Deep Learning** dengan model **Non-Deep Learning** (Baseline `mfcc_rf`) pada kasus klasifikasi multi-label peristiwa suara meja Tim 04.
 
 | NIM | Model | seed | val_acc | val_macro_f1 | test_macro_f1 | durasi (s) | perangkat |
 |---|---|---|---|---|---|---|---|

@@ -1,58 +1,81 @@
-"""Jalur Transformer (contoh kunci). Arsitektur dan hiperparameter di model.py folder ini.
-​
-    python models/contoh-trf/run.py --seed 1 [--final]
+"""Kerangka run.py anggota. Salin folder ini menjadi models/<nim>/ lalu isi bagian MODEL.
+
+    python models/<nim>/run.py --seed 1 [--final]
 """
 from __future__ import annotations
-​
+
 import argparse
-import importlib.util
 import sys
-import time
+from time import perf_counter
 from pathlib import Path
-​
+
 import numpy as np
-​
+
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
-from src.protokol import data  # noqa: E402  (protokol tim yang dibekukan)
-from src.tim import latih  # noqa: E402
-​
-FOLDER = Path(__file__).resolve().parent.name
-JALUR = "trf"
-​
-​
-def muat_model():
-    spec = importlib.util.spec_from_file_location("model_jalur", Path(__file__).with_name("model.py"))
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
-​
-​
+from src.protokol import data, evaluate  # noqa: E402  (protokol tim yang dibekukan)
+
+NIM = Path(__file__).resolve().parent.name     # nama folder = NIM
+JALUR = "cnn"                                  # cnn | tl | trf | ae
+
+
+def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None]:
+    """Kembalikan (pred_val, pred_test|None). Ganti isi fungsi ini dengan model Anda."""
+    import torch
+
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    Xtr, ytr, Xva, _, Xte, _ = data.muat(sertakan_uji=final)
+    # ---- MODEL (contoh minimal; ganti dengan arsitektur jalur Anda) ----
+    def ke_tensor(fitur):
+        return torch.as_tensor(fitur, dtype=torch.float32).flatten(start_dim=1)
+
+    X, y = ke_tensor(Xtr), torch.as_tensor(ytr, dtype=torch.float32)
+    model = torch.nn.Linear(X.shape[1], len(data.LABEL))
+    opt = torch.optim.SGD(model.parameters(), lr=0.01)       # tulis alasan pilihan optimizer di catatan.md
+    for _ in range(2):
+        for i in range(0, len(X), 128):
+            target = y[i:i + 128]
+            diketahui = target != data.ANOTASI_TIDAK_PASTI
+            if not diketahui.any():
+                continue
+            opt.zero_grad()
+            logit = model(X[i:i + 128])
+            loss = torch.nn.functional.binary_cross_entropy_with_logits(logit[diketahui], target[diketahui])
+            loss.backward()
+            opt.step()
+    tersedia = (ytr != data.ANOTASI_TIDAK_PASTI).any(axis=0)
+
+    def prediksi(fitur):
+        logit = model(ke_tensor(fitur)).numpy()
+        return ((logit >= 0) & tersedia).astype(np.int8)
+
+    model.eval()
+    with torch.no_grad():
+        pred_val = prediksi(Xva)
+        pred_test = prediksi(Xte) if Xte is not None else None
+    return pred_val, pred_test
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
     ap.add_argument("--perangkat", default="cpu laptop")
     a = ap.parse_args()
-​
-    latih.atur_seed(a.seed)
-    t0 = time.time()
-    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
-    kodek = getattr(data, "KODEK", None)                       # tugas multi-label (lihat src/protokol/kodek.py)
-    keluaran = kodek.n_keluaran if kodek else int(ytr.max()) + 1
-    dekode = kodek.dekode if kodek else (lambda z: z.argmax(1))
-    jalur = muat_model()
-    model, info = jalur.jalankan(Xtr, ytr, Xva, yva, Xte, seed=a.seed, latih=latih, cetak=FOLDER,
-                                 keluaran=keluaran, kodek=kodek)
-    logit_val = latih.prediksi(model, Xva)
-    pred_val = dekode(logit_val)
-    pred_test = dekode(latih.prediksi(model, Xte)) if a.final else None
-    durasi = time.time() - t0
-    tambahan = {"jalur": JALUR, "seed": a.seed, "hiper": jalur.HIPER, "parameter": latih.jumlah_parameter(model),
-                "latensi_ms": latih.latensi_ms(model, Xva), **data.metrik_tim(yva, pred_val, logit=logit_val), **info}
-    latih.tulis_hasil(FOLDER, JALUR, a.seed, pred_val, pred_test, durasi, a.perangkat, tambahan)
-    np.save(AKAR / "results" / FOLDER / "logit_val.npy", logit_val)      # untuk analisis kesalahan (tidak di-commit)
-​
-​
+    t0 = perf_counter()
+    pred_val, pred_test = latih_dan_prediksi(a.seed, a.final)
+    durasi = perf_counter() - t0
+    out = AKAR / "results" / NIM
+    out.mkdir(parents=True, exist_ok=True)
+    val_path = out / "pred_val.npy"
+    np.save(val_path, pred_val, allow_pickle=False)
+    test_path = None
+    if pred_test is not None:
+        test_path = out / "pred_test.npy"
+        np.save(test_path, pred_test, allow_pickle=False)
+    evaluate.simpan(NIM, JALUR, a.seed, val_path, durasi, a.perangkat, test_path)
+
+
 if __name__ == "__main__":
     main()

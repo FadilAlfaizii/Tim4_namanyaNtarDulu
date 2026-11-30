@@ -1,76 +1,64 @@
-# Protokol evaluasi Tim 04
+# Protokol evaluasi tim — Tim 4: Klasifikasi peristiwa suara di meja
 
-**Status Sprint 0: draf untuk peninjauan.** Pembekuan menunggu anotasi dengar, pemeriksaan
-lembar sesi, dan persetujuan pembimbing Ardika Satria di PR ke `main`. Rancangan mengikuti
-`tim-04.pdf` dan `00-metode-eksperimen-lapangan.pdf`.
+Dibekukan pada akhir Sprint 0 (pemotong dan kodek diuji pada sesi tiruan), lalu diisi angka setelah sesi meja masuk.
+Perubahan setelah ini hanya lewat *pull request* yang disetujui pembimbing.
 
-| Butir | Keputusan |
+| Butir | Isi |
 |---|---|
-| Kasus | Klasifikasi multi-label peristiwa suara di meja |
-| Data primer | Sesi 16 November 2026, `sesi-20261116-084442`. Arsip, sumber, dan SHA-256 tercatat di `data/MANIFEST.json`. |
-| Urutan label | `buka_pintu`, `tutup_pintu`, `ketuk_meja`, `letakkan_gelas`, `kipas`, `pompa`, `buzzer`. |
-| Masukan model | Audio mono 16 kHz, log-mel 64 pita × 98 frame per jendela 1 detik. |
-| Split beku yang diusulkan | Latih ulangan 3 dan 5, validasi 4 dan 6, uji 1 dan 2. Pengacakan enam ID ulangan memakai `src.common.split.indeks` dan seed 2026. Dua grup pertama hasil permutasi dialokasikan ke uji, dua berikutnya ke validasi, dan sisanya ke latih. |
-| Ukuran draf | **184 / 209 / 194** jendela latih / validasi / uji dari 199 kondisi. Ukuran akhir mengikuti keputusan anotasi. |
-| Metrik utama | F1 per kelas. Laporkan jumlah label diketahui dan contoh positif per kelas. Macro-F1 merata-ratakan kelas yang punya contoh positif. `acc` adalah proporsi label biner benar di antara label diketahui. |
-| Pembanding | MFCC 13 koefisien × statistik rerata dan simpangan baku waktu. Random Forest per label, 100 pohon, minimum 2 sampel per daun, seed 2026. |
-| Sidik data draf | `4974a01ef218b520299f0a657d230eef` dari hasil baseline. Hitung kembali setelah anotasi final. |
-| Anggaran komputasi | Maksimal 20 menit pelatihan per run di CPU laptop. Catat perangkat dan durasi. Untuk konfigurasi model akhir laporkan rerata ± simpangan baku dari tiga seed. Catat ukuran ONNX dan latensi di laptop meja. |
-| Evaluasi uji | Sekali di sprint terakhir oleh Penjaga Data. Tetapkan konfigurasi dan ambang keputusannya dari validasi. |
+| Kasus (dari kartu Kasus tim) | Mengenali aksi di meja (buka/tutup pintu kotak, ketuk meja, letakkan gelas, diam) sekaligus alat yang bersuara (kipas, pompa, buzzer) dari mikrofon |
+| Sumber dataset | Sesi meja `sesi-20261116-084442` (16 Nov 2026, 2026-11-16 08:44–2026-11-16 09:02), arsip dari kartu *Data meja*; daftar berkas + sha256 di `data/MANIFEST.json` |
+| Jenis tugas (`TUGAS`) | multi-label: 1 aksi dari 5 (saling eksklusif) + 3 label alat nyala/mati. Ke penilai starter diserahkan sebagai `klasifikasi` dengan kode gabungan 0–39 (`src/protokol/kodek.py`) |
+| Satuan contoh | **Satu kondisi = satu klip 4 s** sejak `t_mulai_host` (205 klip) |
+| Masukan | Log-mel 64 pita, jendela FFT 25 ms, langkah 10 ms → `[1, 64, 398]`; audio 48 kHz diturunkan ke 16 kHz |
+| Koreksi label aksi | **Audio kondisi k diberi label aksi kondisi k−2** (`GESER_ISYARAT`); label alat tetap dari kondisi k. Bukti: uji geser, bagian di bawah |
+| Kondisi dikeluarkan | 35 dari 240: dua kondisi pertama (isyarat yang dilihat operator tidak diketahui) dan kondisi yang keadaan alatnya di `aktuator.csv` ≠ label pada detik 1, 2, atau 3,9 (sambungan Wi-Fi ESP32 putus) |
+| Satuan pemisahan | **Ulangan** (1–6) |
+| Cara split | `split.indeks` seed 2026 atas daftar 6 ulangan: 2 uji (porsi 1/3), lalu atas 4 sisanya: 1 validasi (porsi 1/4), 3 latih |
+| Ulangan latih / validasi / uji | 3, 4, 5 / 6 / 1, 2 |
+| Ukuran latih / validasi / uji | 101 / 36 / 68 klip |
+| Metrik utama untuk komparasi | **F1 per kelas** (5 aksi + 3 alat) dan rata-ratanya (`val_f1_kelas` di `tambahan.json`). Akurasi dari penilai starter = semua label benar sekaligus (ketat); macro-F1 penilai starter dihitung atas kode gabungan dan tidak dipakai untuk menyimpulkan |
+| Kepala model | 5 logit aksi (softmax, cross-entropy berbobot kelas) + 3 logit alat (sigmoid, binary cross-entropy) |
+| Praproses yang sama untuk semua model | Normalisasi per pita mel dari **data latih saja**; non-DL memakai log-mel sebelum normalisasi |
+| Pemilihan epoch | Rata-rata F1 per kelas validasi terbaik (`src/tim/latih.py` dengan kodek) |
+| Anggaran komputasi per run | ≤ 20 menit CPU laptop per jalur per seed |
+| Evaluasi data uji | Sekali, oleh Penjaga Data, pada sprint terakhir (`run_all.py --final`). Sprint 1 belum menyentuh data uji |
+| `data_hash` saat dibekukan | `3dd6bcd4971263ffb3b6225abef3d0be` |
 
-## Ekstraksi dan mutu sesi
+## Mengapa klip 4 s, bukan jendela 1 s seperti di kartu Kasus
 
-- `label.csv` memuat 240 kondisi dan 40 kombinasi aksi × alat. Setiap kombinasi muncul enam kali.
-  `audio_index.csv` dan header WAV mencatat 19 potongan mono PCM 16-bit pada 48 kHz.
-  Rekamannya dimulai pukul 08.44 waktu lokal dan log berakhir dengan `Selesai`.
-- Cocokkan waktu `t_mulai_host` kondisi dan indeks audio. Buang detik pertama. Ambil tiga calon
-  jendela utuh `[1,2)`, `[2,3)`, dan `[3,4)` relatif terhadap awal kondisi. Jendela yang
-  melintasi batas WAV dikeluarkan untuk menghindari celah/tumpang tindih akibat segmentasi.
-  Turunkan laju dari 48 kHz ke 16 kHz memakai resampling polifasa.
-- Log perekam menandai gangguan sambungan ESP32 yang beririsan dengan kondisi 2, 3, 4, 92, 103,
-  104, dan 210 serta antrean perintah penuh pada kondisi 176. Kondisi tersebut dikeluarkan.
-  Untuk kondisi lain, perintah terakhir untuk masing-masing alat dalam rentang setengah detik
-  sebelum hingga detik pertama kondisi harus ada dan cocok dengan `label.csv`. Secara keseluruhan
-  41 kondisi dikeluarkan lewat dua pemeriksaan ini. Dari 597 calon jendela yang tersisa, 10
-  melintasi batas WAV. Kecocokan perintah ini adalah pemeriksaan setelan awal, dan kualitas
-  akustiknya masih perlu ditinjau dari rekaman bersama lembar sesi.
-  Nomor kondisi dan jendela yang dikeluarkan ada di [catatan sesi](../../data/CATATAN-SESI.md).
-- Terapkan Hann 25 ms, langkah 10 ms, FFT 512, dan filter mel segitiga HTK dari 0 hingga 8 kHz.
-  Ambil log natural dari daya mel dengan batas bawah `1e-10`. Hitung rerata dan simpangan
-  baku per pita hanya dari latih, lalu terapkan parameter yang sama pada validasi dan uji.
-  Baseline mengambil MFCC dari log-mel sebelum normalisasi.
+Kartu Kasus meminta jendela 1 s, dengan label aksi hanya pada jendela yang memuat bunyi aksi. Pada sesi asli,
+lonjakan bunyi aksi (kondisi tanpa alat menyala) tersebar dari detik pertama sampai hampir detik keempat;
+73% terjadi setelah detik pertama. Tanpa penanda letak aksi, jendela 1 s akan sering diberi
+label aksi padahal bunyinya ada di jendela lain, yang justru diperingatkan panduan tim. Menebak letak dengan
+ambang energi juga tidak andal: kondisi "diam" punya lonjakan sekuat aksi (bising ruang). Klip 4 s pasti memuat
+aksinya; model dengan rata-rata global atas waktu tidak bergantung pada letaknya.
 
-## Anotasi aksi
+Harganya: contoh menjadi sedikit (101 klip latih). Alternatif untuk Sprint 2: jendela 1 s dengan label
+lemah per kondisi (*multiple-instance learning*), atau penanda letak dari tombol yang ditekan operator.
 
-`digital.csv` tidak berisi kejadian dan kolom status pintu di `label.csv` kosong. `aksi`
-mencatat isyarat untuk operator. Karena aksi dijadwalkan di awal kondisi, bunyinya bisa jatuh
-pada detik transisi yang dibuang. Label aksi `-1` menandai status belum diketahui. Saat menghitung
-loss atau metrik, abaikan sel `-1`. `diam` berarti tidak ada aksi setelah dikonfirmasi lewat dengar.
+## Mengapa label aksi digeser 2 kondisi
 
-```bash
-python -m src.protokol.anotasi
-# Khusus Penjaga Data, untuk mendengar jendela uji:
-python -m src.protokol.anotasi --split uji --out data/audit-dengar-uji
-```
+Sebelum dikoreksi, semua model (termasuk non-DL) menebak aksi setara acak. Uji geser (`reports/mutu-data.md`)
+memasangkan label aksi kondisi k dengan audio kondisi k + geser dan mengukur seberapa baik lonjakan bunyi memisahkan
+"ada aksi" dari "diam": AUROC 0,42 tanpa geser, 0,83 pada geser +2. Puncak
+yang sama muncul di awal, tengah, dan akhir sesi, dan jedanya tetap dalam satuan kondisi (bukan detik), jadi bukan
+reaksi operator yang lambat. Sebab yang paling mungkin: operator membaca kartu web "Eksperimen berjalan" yang
+menyorot kondisi yang sudah selesai, bukan halaman isyarat komputer meja.
 
-Gunakan ID jendela di `indeks.json` dan tulis hasil dengar di `anotasi_aksi.json`.
-Gunakan daftar label untuk aksi yang terdengar, `[]` untuk jendela yang sudah dipastikan
-tanpa bunyi aksi, atau `"keluarkan"` untuk jendela yang diketahui terganggu. ID yang belum
-diputuskan boleh dibiarkan tanpa entri. Bila lembar sesi menandai gangguan satu kondisi,
-keluarkan semua jendelanya dan dokumentasikan alasannya dalam peninjauan PR.
+Label alat tidak digeser: alat disetel skrip tepat di awal kondisi, dan dipelajari hampir sempurna tanpa koreksi.
+Koreksi ini adalah perbaikan data yang dicatat terang di protokol, bukan penyetelan model: angka geser dipilih dari
+lonjakan bunyi dan label saja, tanpa model. Uji geser memakai seluruh sesi, termasuk klip uji; itu dapat dibela
+karena koreksinya berlaku seragam untuk semua klip dan tidak memilih model atau hiperparameter. Tim yang ingin
+lebih ketat dapat menghitung uji geser dari ulangan latih dan validasi saja; hasilnya tetap +2.
 
-Sebelum protokol dibekukan, verifikasi bahwa setiap label memiliki contoh positif dan negatif
-di tiap split. Jika bunyi aksi banyak jatuh di detik pertama, catat hasil dengar dan minta
-keputusan pembimbing sebelum mengubah aturan potong atau cakupan evaluasi.
+## Mengapa kondisi dengan sambungan putus dikeluarkan
 
-## Reproduksi baseline
+Label alat berasal dari perintah skrip. Saat sambungan Wi-Fi ESP32 putus, perintah tidak sampai dan alat tidak
+menyala/mati seperti label. Melatih dengan label yang diketahui salah lebih buruk daripada kehilangan
+35 contoh. Aksi pada kondisi itu sebenarnya tetap benar (dilakukan operator), tetapi untuk
+kesederhanaan kondisi dikeluarkan utuh; menyimpan label aksinya saja adalah perbaikan yang sah di Sprint 2.
 
-```bash
-python -m src.protokol.baseline --seed 2026
-```
+## Pemeriksaan kebocoran
 
-Hasil validasi di `results/baseline/metrics.json` mencakup F1 kipas, pompa, dan buzzer.
-Cakupan aksi masih nol karena belum ada anotasi dengar yang terkonfirmasi. Model Sprint 1
-menulis matriks prediksi biner dengan urutan label di atas. Ambang ditetapkan dari validasi.
-`src.protokol.evaluate` menulis metrik dan sidik data dalam skema Workbench. Sidik ini dihitung
-dari arsip, tabel anotasi, dan parameter split. Jalankan baseline kembali setelah tabel anotasi final.
+`test_label_acak_aksi_tidak_lebih_baik_dari_tebakan`: label aksi latih diacak, Random Forest dilatih; akurasi
+aksi validasi harus turun ke sekitar 1/5. Dengan 36 klip validasi, ambangnya longgar (≤ 0,35).

@@ -2,7 +2,7 @@
 NIM: 123450044
 
 Penggunaan:
-    python models/123450044/run.py --seed 1 [--final]
+    python models/123450044/run.py --seed 1 [--final] [--ablation none|tanpa_dropout|tanpa_bn]
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ NIM = Path(__file__).resolve().parent.name
 JALUR = "cnn"
 
 
-def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray | None]:
+def latih_dan_prediksi(seed: int, final: bool, ablation: str = "none") -> tuple[np.ndarray, np.ndarray | None]:
     """Latih model CNN 2D dan kembalikan (pred_val, pred_test|None)."""
     import torch
     import torch.nn as nn
@@ -32,19 +32,22 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
     np.random.seed(seed)
     Xtr, ytr, Xva, _, Xte, _ = data.muat(sertakan_uji=final)
 
+    pakai_bn = ablation != "tanpa_bn"
+    dropout_rate = 0.0 if ablation == "tanpa_dropout" else 0.3
+
     class AudioCNN(nn.Module):
-        def __init__(self, num_classes: int = 7, dropout: float = 0.3):
+        def __init__(self, num_classes: int = 7, dropout: float = 0.3, use_bn: bool = True):
             super().__init__()
             self.conv1 = nn.Conv2d(1, 16, kernel_size=3, padding=1)
-            self.bn1 = nn.BatchNorm2d(16)
+            self.bn1 = nn.BatchNorm2d(16) if use_bn else nn.Identity()
             self.pool1 = nn.MaxPool2d(2, 2)
 
             self.conv2 = nn.Conv2d(16, 32, kernel_size=3, padding=1)
-            self.bn2 = nn.BatchNorm2d(32)
+            self.bn2 = nn.BatchNorm2d(32) if use_bn else nn.Identity()
             self.pool2 = nn.MaxPool2d(2, 2)
 
             self.conv3 = nn.Conv2d(32, 64, kernel_size=3, padding=1)
-            self.bn3 = nn.BatchNorm2d(64)
+            self.bn3 = nn.BatchNorm2d(64) if use_bn else nn.Identity()
             self.pool3 = nn.AdaptiveAvgPool2d((2, 2))
 
             self.dropout = nn.Dropout(dropout)
@@ -64,8 +67,7 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
     X_train = ke_tensor(Xtr)
     y_train = torch.as_tensor(ytr, dtype=torch.float32)
 
-    model = AudioCNN(num_classes=len(data.LABEL), dropout=0.3)
-    # AdamW dengan decoupled weight decay untuk regularisasi bobot
+    model = AudioCNN(num_classes=len(data.LABEL), dropout=dropout_rate, use_bn=pakai_bn)
     opt = torch.optim.AdamW(model.parameters(), lr=0.003, weight_decay=1e-3)
 
     model.train()
@@ -87,7 +89,6 @@ def latih_dan_prediksi(seed: int, final: bool) -> tuple[np.ndarray, np.ndarray |
     with torch.no_grad():
         val_logits = model(ke_tensor(Xva))
         pred_val = (val_logits >= 0).cpu().numpy().astype(np.int8)
-        # Kelas aksi yang belum dianotasi diset ke 0
         for c in range(len(data.LABEL)):
             if (ytr[:, c] == data.ANOTASI_TIDAK_PASTI).all():
                 pred_val[:, c] = 0
@@ -109,9 +110,10 @@ def main() -> None:
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--final", action="store_true", help="sprint terakhir: evaluasi data uji sekali")
     ap.add_argument("--perangkat", default="cpu laptop")
+    ap.add_argument("--ablation", choices=["none", "tanpa_dropout", "tanpa_bn"], default="none")
     a = ap.parse_args()
     t0 = time.time()
-    pred_val, pred_test = latih_dan_prediksi(a.seed, a.final)
+    pred_val, pred_test = latih_dan_prediksi(a.seed, a.final, a.ablation)
     durasi = time.time() - t0
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)

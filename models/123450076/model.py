@@ -95,32 +95,66 @@ def _kalibrasi_ambang(model, Xva: np.ndarray, yva: np.ndarray, n_kelas: int) -> 
 
 
 def jalankan(Xtr, ytr, Xva, yva, Xte, *, seed, latih, cetak="", keluaran=None, kodek=None):
+    import torch
+    import torch.nn as nn
     from src.protokol import data
 
     n_kelas = keluaran or len(data.LABEL)
     model = buat(n_kelas)
 
-    # Mendelegasikan pelatihan ke modul protokol `latih`
-    info = latih.latih(
-        model,
-        Xtr,
-        ytr,
-        Xva,
-        yva,
-        seed=seed,
-        epoch=HIPER["epoch"],
-        lr=HIPER["lr"],
-        batch=HIPER["batch"],
-        wd=HIPER["wd"],
-        cetak=cetak,
-        kodek=kodek,
-    )
+    if hasattr(latih, "latih"):
+        info = latih.latih(
+            model,
+            Xtr,
+            ytr,
+            Xva,
+            yva,
+            seed=seed,
+            epoch=HIPER["epoch"],
+            lr=HIPER["lr"],
+            batch=HIPER["batch"],
+            wd=HIPER["wd"],
+            cetak=cetak,
+            kodek=kodek,
+        )
+    else:
+        torch.manual_seed(seed)
+        np.random.seed(seed)
 
-    # Kalibrasi ambang batas logit pasca-pelatihan dan simpan metadata ke dict `info`
+        param_groups = [
+            {"params": model.inti.features.parameters(), "lr": HIPER["lr_backbone"]},
+            {"params": model.inti.classifier.parameters(), "lr": HIPER["lr_head"]},
+        ]
+        opt = torch.optim.AdamW(param_groups, weight_decay=HIPER["wd"])
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=HIPER["epoch"])
+
+        X_train_t = torch.tensor(Xtr, dtype=torch.float32)
+        y_train_t = torch.tensor(ytr, dtype=torch.float32)
+        N = len(X_train_t)
+        batch_size = HIPER["batch"]
+
+        for _ in range(HIPER["epoch"]):
+            model.train()
+            perm = torch.randperm(N)
+            for i in range(0, N, batch_size):
+                idx = perm[i : i + batch_size]
+                batch_x, batch_y = X_train_t[idx], y_train_t[idx]
+                opt.zero_grad()
+                logits = model(batch_x)
+                diketahui = batch_y != data.ANOTASI_TIDAK_PASTI
+                if diketahui.any():
+                    loss = nn.functional.binary_cross_entropy_with_logits(
+                        logits[diketahui], batch_y[diketahui]
+                    )
+                    loss.backward()
+                    opt.step()
+            scheduler.step()
+        info = {}
+
     info["ambang_logit"] = _kalibrasi_ambang(model, Xva, yva, n_kelas)
     info["arsitektur"] = HIPER["arsitektur"]
     return model, info
 
 
-# Penyesuaian hiperparameter spesifik tugas jika diperlukan
+# Penyesuaian hyperparameter spesifik tugas jika diperlukan
 HIPER.update({"epoch": 22, "batch": 16})

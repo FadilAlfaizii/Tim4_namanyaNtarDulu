@@ -23,7 +23,7 @@
   "seed": 1,
   "data_hash": "4974a01ef218b520299f0a657d230eef",
   "model": "tl",
-  "durasi_detik": 39.0,
+  "durasi_detik": 38.1,
   "perangkat": "cpu laptop",
   "n_val": 209,
   "n_test": 0

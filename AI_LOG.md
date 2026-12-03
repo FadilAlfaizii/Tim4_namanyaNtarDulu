@@ -7,4 +7,4 @@ melainkan "mengerti atau tidak" — isi kolom terakhir dengan apa yang Anda ubah
 | Tanggal | Siapa (NIM) | Alat | Untuk apa | Apa yang diubah dari keluarannya |
 |---|---|---|---|---|
 | 2026-11-19 | Tim 04 (NIM belum dicatat) | Codex | Audit arsip sesi dan implementasi draf Sprint 0 | Peninjauan tim serta anotasi aksi masih menunggu verifikasi dengar. |
-| 2026-11-19 | 123450076 | Antigravity | Pemeriksaan model transfer learning |pencarian ambang F1 per kelas validasi. |
+| 2026-11-19 | 123450076 | Antigravity | Pemeriksaan model transfer learning | Menyesuaikan arsitektur dan pencarian ambang F1 per kelas validasi. |

@@ -1,110 +1,74 @@
-"""Arsitektur dan hiperparameter Jalur TL (Transfer Learning MobileNetV3-Small)."""
+"""Jalur TL: MobileNetV3-Small pralatih ImageNet (torchvision) disetel ulang pada log-mel.
+
+Log-mel terstandar diulang ke 3 kanal agar cocok dengan masukan jaringan pralatih (ukuran asli 64 × T).
+Lapisan klasifikasi diganti dengan lapisan kustom dan dropout untuk klasifikasi multi-label;
+jaringan disetel menggunakan laju belajar diskriminatif dan penalaan ambang batas keputusan adaptif.
+Bobot diunduh sekali (±10 MB) ke cache torch pengguna, tidak di repositori.
+"""
 from __future__ import annotations
 
 import numpy as np
-import torch
-import torch.nn as nn
-import torchvision.models as models
-
-from src.protokol import data
 
 HIPER = {
     "arsitektur": "MobileNetV3-Small",
     "bobot_awal": "ImageNet-1K (MobileNet_V3_Small_Weights.DEFAULT)",
+    "epoch": 22,
+    "lr": 1e-3,
     "lr_backbone": 2e-4,
     "lr_head": 1e-3,
-    "weight_decay": 1e-3,
-    "epochs": 22,
-    "batch_size": 16,
+    "batch": 16,
+    "wd": 1e-3,
     "dropout": 0.3,
-    "scheduler": "CosineAnnealingLR",
-    "loss": "BCEWithLogitsLoss (masking target -1)",
+    "skala": 1,
 }
 
 
-class ModelTL(nn.Module):
-    """MobileNetV3-Small yang disesuaikan untuk spektrogram log-mel 2D (64x98) multi-label."""
+def buat(n_kelas: int):
+    import torch
+    import torch.nn as nn
+    from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 
-    def __init__(self, n_keluaran: int = len(data.LABEL), dropout: float = 0.3):
-        super().__init__()
-        self.backbone = models.mobilenet_v3_small(weights=models.MobileNet_V3_Small_Weights.DEFAULT)
-        in_features = self.backbone.classifier[0].in_features  # 576
-        self.backbone.classifier = nn.Sequential(
-            nn.Linear(in_features, 256),
-            nn.Hardswish(),
-            nn.Dropout(p=dropout),
-            nn.Linear(256, n_keluaran),
-        )
-        self.ambang = np.full(n_keluaran, 0.0, dtype=np.float32)
+    inti = mobilenet_v3_small(weights=MobileNet_V3_Small_Weights.DEFAULT)
+    in_features = inti.classifier[0].in_features  # 576
+    inti.classifier = nn.Sequential(
+        nn.Linear(in_features, 256),
+        nn.Hardswish(),
+        nn.Dropout(p=HIPER["dropout"]),
+        nn.Linear(256, n_kelas),
+    )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Jika masukan berupa spektrogram 1 kanal (N, 64, 98), ekspansi ke 3 kanal
-        if x.ndim == 3:
-            x = x[:, None, :, :].expand(-1, 3, -1, -1)
-        elif x.ndim == 4 and x.shape[1] == 1:
-            x = x.expand(-1, 3, -1, -1)
-        return self.backbone(x)
+    class TL(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.inti = inti
+            self.ambang = np.full(n_kelas, 0.0, dtype=np.float32)
 
-
-def jalankan(
-    Xtr: np.ndarray,
-    ytr: np.ndarray,
-    Xva: np.ndarray,
-    yva: np.ndarray,
-    Xte: np.ndarray | None = None,
-    seed: int = 1,
-    latih=None,
-    cetak: str = "123450076",
-    keluaran: int = len(data.LABEL),
-    kodek=None,
-) -> tuple[nn.Module, dict]:
-    """Latih model transfer learning dan kalibrasi ambang keputusan dari data validasi."""
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-
-    model = ModelTL(n_keluaran=keluaran, dropout=HIPER["dropout"])
-
-    # Discriminative fine-tuning: laju pembelajaran berbeda untuk backbone dan head
-    param_groups = [
-        {"params": model.backbone.features.parameters(), "lr": HIPER["lr_backbone"]},
-        {"params": model.backbone.classifier.parameters(), "lr": HIPER["lr_head"]},
-    ]
-    opt = torch.optim.AdamW(param_groups, weight_decay=HIPER["weight_decay"])
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=HIPER["epochs"])
-
-    X_train_t = torch.tensor(Xtr, dtype=torch.float32)[:, None, :, :].expand(-1, 3, -1, -1)
-    y_train_t = torch.tensor(ytr, dtype=torch.float32)
-    X_val_t = torch.tensor(Xva, dtype=torch.float32)[:, None, :, :].expand(-1, 3, -1, -1)
-
-    N = len(X_train_t)
-    batch_size = HIPER["batch_size"]
-    epochs = HIPER["epochs"]
-
-    for _ in range(epochs):
-        model.train()
-        perm = torch.randperm(N)
-        for i in range(0, N, batch_size):
-            idx = perm[i : i + batch_size]
-            batch_x, batch_y = X_train_t[idx], y_train_t[idx]
-            opt.zero_grad()
-            logits = model(batch_x)
-            diketahui = batch_y != data.ANOTASI_TIDAK_PASTI
-            if diketahui.any():
-                loss = nn.functional.binary_cross_entropy_with_logits(
-                    logits[diketahui], batch_y[diketahui]
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            if x.ndim == 3:
+                x = x[:, None, :, :]
+            if HIPER["skala"] != 1:
+                x = nn.functional.interpolate(
+                    x, scale_factor=HIPER["skala"], mode="bilinear", align_corners=False
                 )
-                loss.backward()
-                opt.step()
-        scheduler.step()
+            return self.inti(x.repeat(1, 3, 1, 1))
 
-    # Evaluasi dan penalaan ambang batas keputusan adaptif pada data validasi
+    return TL()
+
+
+def _kalibrasi_ambang(model, Xva: np.ndarray, yva: np.ndarray, n_kelas: int) -> list[float]:
+    """Penalaan ambang batas keputusan adaptif dalam ruang logit pada data validasi."""
+    import torch
+    from src.protokol import data
+
+    device = next(model.parameters()).device
     model.eval()
     with torch.no_grad():
-        val_logits = model(X_val_t).cpu().numpy()
+        val_t = torch.tensor(Xva, dtype=torch.float32, device=device)
+        val_logits = model(val_t).cpu().numpy()
         val_probs = 1.0 / (1.0 + np.exp(-val_logits))
 
-    best_th_logit = np.full(keluaran, 0.0, dtype=np.float32)
-    for c in range(keluaran):
+    best_th_logit = np.full(n_kelas, 0.0, dtype=np.float32)
+    for c in range(n_kelas):
         dikenal = yva[:, c] != data.ANOTASI_TIDAK_PASTI
         if not dikenal.any():
             continue
@@ -123,14 +87,74 @@ def jalankan(
                 best_f1 = f1
                 best_th_prob = th
 
-        # Konversi ambang probabilitas ke ruang logit: log(p / (1 - p))
         best_th_prob = np.clip(best_th_prob, 1e-4, 1.0 - 1e-4)
         best_th_logit[c] = float(np.log(best_th_prob / (1.0 - best_th_prob)))
 
     model.ambang = best_th_logit
+    return [round(float(v), 4) for v in best_th_logit]
 
-    info = {
-        "ambang_logit": [round(float(v), 4) for v in best_th_logit],
-        "arsitektur": HIPER["arsitektur"],
-    }
+
+def jalankan(Xtr, ytr, Xva, yva, Xte, *, seed, latih, cetak="", keluaran=None, kodek=None):
+    import torch
+    import torch.nn as nn
+    from src.protokol import data
+
+    n_kelas = keluaran or len(data.LABEL)
+    model = buat(n_kelas)
+
+    if hasattr(latih, "latih"):
+        info = latih.latih(
+            model,
+            Xtr,
+            ytr,
+            Xva,
+            yva,
+            seed=seed,
+            epoch=HIPER["epoch"],
+            lr=HIPER["lr"],
+            batch=HIPER["batch"],
+            wd=HIPER["wd"],
+            cetak=cetak,
+            kodek=kodek,
+        )
+    else:
+        torch.manual_seed(seed)
+        np.random.seed(seed)
+
+        param_groups = [
+            {"params": model.inti.features.parameters(), "lr": HIPER["lr_backbone"]},
+            {"params": model.inti.classifier.parameters(), "lr": HIPER["lr_head"]},
+        ]
+        opt = torch.optim.AdamW(param_groups, weight_decay=HIPER["wd"])
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=HIPER["epoch"])
+
+        X_train_t = torch.tensor(Xtr, dtype=torch.float32)
+        y_train_t = torch.tensor(ytr, dtype=torch.float32)
+        N = len(X_train_t)
+        batch_size = HIPER["batch"]
+
+        for _ in range(HIPER["epoch"]):
+            model.train()
+            perm = torch.randperm(N)
+            for i in range(0, N, batch_size):
+                idx = perm[i : i + batch_size]
+                batch_x, batch_y = X_train_t[idx], y_train_t[idx]
+                opt.zero_grad()
+                logits = model(batch_x)
+                diketahui = batch_y != data.ANOTASI_TIDAK_PASTI
+                if diketahui.any():
+                    loss = nn.functional.binary_cross_entropy_with_logits(
+                        logits[diketahui], batch_y[diketahui]
+                    )
+                    loss.backward()
+                    opt.step()
+            scheduler.step()
+        info = {}
+
+    info["ambang_logit"] = _kalibrasi_ambang(model, Xva, yva, n_kelas)
+    info["arsitektur"] = HIPER["arsitektur"]
     return model, info
+
+
+# Penyesuaian hyperparameter spesifik tugas jika diperlukan
+HIPER.update({"epoch": 22, "batch": 16})

@@ -1,3 +1,7 @@
+"""Jalur TL (transfer learning). Arsitektur dan hiperparameter di model.py folder ini.
+
+    python models/123450076/run.py --seed 1 [--final]
+"""
 from __future__ import annotations
 
 import argparse
@@ -109,23 +113,11 @@ def main() -> None:
     latih.atur_seed(a.seed)
     t0 = time.time()
     Xtr, ytr, Xva, yva, Xte, _ = data.muat(sertakan_uji=a.final)
-
-    kodek = getattr(data, "KODEK", None)
+    kodek = getattr(data, "KODEK", None)                       # tugas multi-label (lihat src/protokol/kodek.py)
     keluaran = kodek.n_keluaran if kodek else len(data.LABEL)
-
     jalur = muat_model()
-    model, info = jalur.jalankan(
-        Xtr,
-        ytr,
-        Xva,
-        yva,
-        Xte,
-        seed=a.seed,
-        latih=latih,
-        cetak=FOLDER,
-        keluaran=keluaran,
-        kodek=kodek,
-    )
+    model, info = jalur.jalankan(Xtr, ytr, Xva, yva, Xte, seed=a.seed, latih=latih, cetak=FOLDER,
+                                 keluaran=keluaran, kodek=kodek)
 
     def dekode_multilabel(z: np.ndarray) -> np.ndarray:
         ambang = getattr(model, "ambang", 0.0)
@@ -134,24 +126,15 @@ def main() -> None:
         return p
 
     dekode = kodek.dekode if kodek else dekode_multilabel
-
     logit_val = latih.prediksi(model, Xva)
     pred_val = dekode(logit_val)
     pred_test = dekode(latih.prediksi(model, Xte)) if a.final and Xte is not None else None
     durasi = time.time() - t0
-
     metrik_tambahan = data.metrik_tim(yva, pred_val, logit=logit_val) if hasattr(data, "metrik_tim") else {}
-    tambahan = {
-        "jalur": JALUR,
-        "seed": a.seed,
-        "hiper": jalur.HIPER,
-        "parameter": latih.jumlah_parameter(model),
-        "latensi_ms": latih.latensi_ms(model, Xva),
-        **metrik_tambahan,
-        **info,
-    }
+    tambahan = {"jalur": JALUR, "seed": a.seed, "hiper": jalur.HIPER, "parameter": latih.jumlah_parameter(model),
+                "latensi_ms": latih.latensi_ms(model, Xva), **metrik_tambahan, **info}
     latih.tulis_hasil(FOLDER, JALUR, a.seed, pred_val, pred_test, durasi, a.perangkat, tambahan)
-    np.save(AKAR / "results" / FOLDER / "logit_val.npy", logit_val)
+    np.save(AKAR / "results" / FOLDER / "logit_val.npy", logit_val)      # untuk analisis kesalahan (tidak di-commit)
 
 
 if __name__ == "__main__":

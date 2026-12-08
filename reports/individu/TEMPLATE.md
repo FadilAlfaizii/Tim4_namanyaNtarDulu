@@ -16,10 +16,12 @@ diambil karenanya.
 
 ## 4. Hasil
 Rerata ± simpangan baku 3 seed pada konfigurasi akhir (val_acc, val_macro_f1), hasil ablation
-(≥ 2), durasi per run, dan batas berlakunya. Sebut seed dan run yang dirujuk.
+(≥ 2), durasi per run, dan batas berlakunya. Sebut seed, `data_hash`, dan cakupan anotasi
+dari `val_n_<label>` serta `val_positif_<label>`. Bandingkan skor antar-run dengan split,
+cakupan label, dan definisi F1 yang sama.
 
-| Konfigurasi | seed | val_acc | val_macro_f1 | durasi (s) |
-|---|---|---|---|---|
+| Konfigurasi | seed | val_acc | val_macro_f1 | Label yang dinilai | durasi (s) |
+|---|---|---|---|---|---|
 
 ## 5. Yang akan saya ubah jika ada satu sprint lagi
 Tiga–lima kalimat.

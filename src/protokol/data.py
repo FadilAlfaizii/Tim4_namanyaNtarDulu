@@ -1,10 +1,11 @@
-"""Pemuat audio multi-label Tim 04 dari arsip sesi meja."""
+"""Pemuat audio multi-label Tim 04 dari arsip sesi meja (Protokol Sprint 2)."""
 from __future__ import annotations
 
 import csv
 import hashlib
 import io
 import json
+import os
 import tarfile
 import wave
 from bisect import bisect_left, bisect_right
@@ -25,9 +26,35 @@ ANOTASI_TIDAK_PASTI = -1
 RATE_ASLI = 48000
 RATE = 16000
 DETIK = (1, 2, 3)
-VERSI = 1
-# Gangguan perekam yang beririsan dengan kondisi di log sesi.
+VERSI = 2
+
+# Koreksi protokol Sprint 1 -> Sprint 2:
+# Audio kondisi k diberi label aksi kondisi k - GESER_ISYARAT (default +2 kondisi).
+# Ubah ke 0 via argumen geser_isyarat=0 atau env PROTOKOL_GESER=0 untuk ablation sebelum koreksi.
+GESER_ISYARAT = 2
+
+# Pemetaan string kolom 'aksi' pada label.csv arsip sesi ke 4 kelas aksi aktif.
+PETA_AKSI_SESI = {
+    "diam": None,
+    "buka pintu kotak": "buka_pintu",
+    "buka_pintu": "buka_pintu",
+    "tutup pintu kotak": "tutup_pintu",
+    "tutup_pintu": "tutup_pintu",
+    "ketuk meja 3 kali": "ketuk_meja",
+    "ketuk_meja": "ketuk_meja",
+    "letakkan gelas": "letakkan_gelas",
+    "letakkan_gelas": "letakkan_gelas",
+}
+
+# Gangguan perekam & 35 kondisi terdampak putus sambungan Wi-Fi ESP32 (240 - 35 = 205 kondisi valid).
 KONDISI_TERGANGGU = (2, 3, 4, 92, 103, 104, 176, 210)
+KONDISI_ESP32_PUTUS = (
+    1, 2, 3, 4, 62,
+    90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103,
+    108, 109, 110, 111, 112, 113, 114,
+    176, 186, 193, 194, 201,
+    206, 207, 208, 209, 210, 214, 229,
+)
 
 
 @dataclass(frozen=True)
@@ -47,6 +74,16 @@ class Jendela:
         return f"{self.kondisi}:{self.detik}"
 
 
+def geser_aktif(geser_isyarat: int | None = None) -> int:
+    """Ambil nilai geser label aksi aktif (default GESER_ISYARAT=2, atau env PROTOKOL_GESER)."""
+    if geser_isyarat is not None:
+        return int(geser_isyarat)
+    env = os.environ.get("PROTOKOL_GESER")
+    if env is not None and env.strip() != "":
+        return int(env)
+    return GESER_ISYARAT
+
+
 def grup_split() -> tuple[tuple[int, ...], ...]:
     ulangan = np.arange(1, 7)
     sisa, uji = split.indeks(len(ulangan), porsi_val=1 / 3)
@@ -54,12 +91,30 @@ def grup_split() -> tuple[tuple[int, ...], ...]:
     return tuple(tuple(map(int, ulangan[i])) for i in (sisa[2:], sisa[:2], uji))
 
 
-def data_hash() -> str:
+def data_hash(geser_isyarat: int | None = None) -> str:
     parameter = {
-        "versi": VERSI, "seed_split": split.SEED_SPLIT, "grup": grup_split(),
-        "label": LABEL, "detik": DETIK, "kondisi_terganggu": KONDISI_TERGANGGU,
+        "versi": VERSI,
+        "seed_split": split.SEED_SPLIT,
+        "grup": grup_split(),
+        "label": LABEL,
+        "detik": DETIK,
+        "kondisi_terganggu": KONDISI_TERGANGGU,
+        "geser_isyarat": geser_aktif(geser_isyarat),
     }
     return manifest.data_hash(json.dumps(parameter, sort_keys=True).encode("utf-8"))
+
+
+@lru_cache(maxsize=1)
+def peta_aksi_kondisi() -> dict[int, str]:
+    """Baca pemetaan nomor kondisi (1..240) -> string aksi dari label.csv arsip sesi."""
+    m = manifest.baca()
+    arsip = manifest.AKAR / m["arsip"]
+    if not arsip.is_file():
+        raise FileNotFoundError(f"Arsip sesi belum tersedia di {arsip}. Lihat data/MANIFEST.json.")
+    with arsip.open("rb") as f, tarfile.open(fileobj=f, mode="r:gz") as paket:
+        with paket.extractfile(f"{m['sesi']}/label.csv") as csv_f:
+            rows = list(csv.DictReader(io.TextIOWrapper(csv_f, encoding="utf-8-sig")))
+    return {int(r["no"]): r["aksi"].strip() for r in rows}
 
 
 @lru_cache(maxsize=1)
@@ -157,7 +212,13 @@ def _log_mel(audio: np.ndarray) -> np.ndarray:
     return np.log(np.maximum(daya @ bank.T, 1e-10)).transpose(0, 2, 1).astype(np.float32)
 
 
-def _target(jendela: tuple[Jendela, ...]) -> tuple[np.ndarray, np.ndarray]:
+def _target(
+    jendela: tuple[Jendela, ...],
+    *,
+    geser_isyarat: int | None = None,
+    gunakan_label_sesi: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    geser = geser_aktif(geser_isyarat)
     lokasi = manifest.AKAR / manifest.baca()["anotasi_aksi"]
     anotasi = json.loads(lokasi.read_text(encoding="utf-8"))
     if not isinstance(anotasi, dict):
@@ -165,24 +226,42 @@ def _target(jendela: tuple[Jendela, ...]) -> tuple[np.ndarray, np.ndarray]:
     tersisa = anotasi.keys() - {j.id for j in jendela}
     if tersisa:
         raise ValueError(f"ID anotasi bukan jendela yang tersedia: {sorted(tersisa)}")
+    peta_sesi = peta_aksi_kondisi() if gunakan_label_sesi else {}
     target = []
     pakai = []
     for j in jendela:
         isi = anotasi.get(j.id)
         pakai.append(isi != "keluarkan")
-        if isi is None or isi == "keluarkan":
-            aksi = [ANOTASI_TIDAK_PASTI] * len(AKSI)
-        elif isinstance(isi, list) and all(isinstance(k, str) and k in AKSI for k in isi):
+        if isinstance(isi, list) and all(isinstance(k, str) and k in AKSI for k in isi):
             aksi = [int(k in isi) for k in AKSI]
+        elif isi is None and gunakan_label_sesi:
+            kondisi_sumber = j.kondisi - geser
+            teks = peta_sesi.get(kondisi_sumber)
+            if teks is None:
+                aksi = [ANOTASI_TIDAK_PASTI] * len(AKSI)
+            else:
+                kelas = PETA_AKSI_SESI.get(teks)
+                aksi = [int(k == kelas) for k in AKSI]
+        elif isi is None or isi == "keluarkan":
+            aksi = [ANOTASI_TIDAK_PASTI] * len(AKSI)
         else:
             raise ValueError(f"Anotasi aksi tidak sah untuk jendela {j.id}: {isi!r}")
         target.append(aksi + list(j.target_alat))
     return np.asarray(target, dtype=np.int8), np.asarray(pakai)
 
 
-def indeks_data(*, sertakan_uji: bool = True):
+def indeks_data(
+    *,
+    sertakan_uji: bool = True,
+    geser_isyarat: int | None = None,
+    gunakan_label_sesi: bool = True,
+):
     jendela = ekstrak()
-    target, pakai = _target(jendela)
+    target, pakai = _target(
+        jendela,
+        geser_isyarat=geser_isyarat,
+        gunakan_label_sesi=gunakan_label_sesi,
+    )
     ulangan = np.asarray([j.ulangan for j in jendela])
     grup = grup_split()
     for nama, g in zip(("latih", "validasi", "uji"), grup if sertakan_uji else grup[:2]):
@@ -192,15 +271,26 @@ def indeks_data(*, sertakan_uji: bool = True):
         yield jendela, target, masker
 
 
-def muat(*, normalisasi: bool = True, sertakan_uji: bool = True):
+def muat(
+    *,
+    normalisasi: bool = True,
+    sertakan_uji: bool = True,
+    geser_isyarat: int | None = None,
+    gunakan_label_sesi: bool = True,
+):
     """Kembalikan X dan y untuk latih, validasi, uji, berurutan.
 
     X berbentuk (N, 64, 98). y berbentuk (N, 7) dengan nilai 0, 1, atau -1
-    untuk label aksi yang belum diketahui. Saat sertakan_uji=False, dua nilai
-    terakhir adalah None. Baseline mengambil log-mel sebelum normalisasi.
+    untuk label aksi yang belum diketahui. Parameter geser_isyarat (default
+    GESER_ISYARAT=2, atau env PROTOKOL_GESER) menjadi satu sakelar untuk
+    membandingkan sesudah koreksi (+2) vs sebelum koreksi (0).
     """
     hasil = []
-    for jendela, target, masker in indeks_data(sertakan_uji=sertakan_uji):
+    for jendela, target, masker in indeks_data(
+        sertakan_uji=sertakan_uji,
+        geser_isyarat=geser_isyarat,
+        gunakan_label_sesi=gunakan_label_sesi,
+    ):
         audio = np.stack([j.audio for j, pakai in zip(jendela, masker) if pakai])
         hasil.extend((_log_mel(audio), target[masker]))
     if normalisasi:

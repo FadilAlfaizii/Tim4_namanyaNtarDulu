@@ -42,9 +42,15 @@ class PatchTransformer(nn.Module):
         return self.head(self.encoder(token).mean(dim=1))
 
 
-def latih(model, X, y, seed, lr):
+def latih(model, X, y, seed, lr, bobot_aksi):
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     generator = torch.Generator().manual_seed(seed)
+    bobot = torch.ones(y.shape[1])
+    if bobot_aksi:
+        aksi = y[:, :len(data.AKSI)]
+        positif = (aksi == 1).sum(dim=0).clamp_min(1)
+        negatif = (aksi == 0).sum(dim=0).clamp_min(1)
+        bobot[:len(data.AKSI)] = (negatif / positif).sqrt()
     model.train()
     for _ in range(EPOCH):
         for idx in torch.randperm(len(X), generator=generator).split(BATCH):
@@ -53,7 +59,10 @@ def latih(model, X, y, seed, lr):
             diketahui = target != data.ANOTASI_TIDAK_PASTI
             if not diketahui.any():
                 continue
-            loss = F.binary_cross_entropy_with_logits(logits[diketahui], target[diketahui])
+            loss = F.binary_cross_entropy_with_logits(
+                logits[diketahui], target[diketahui],
+                pos_weight=bobot.expand_as(target)[diketahui],
+            )
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -85,12 +94,12 @@ def pilih_ambang(prob, label, tersedia):
     return ambang
 
 
-def jalankan(Xtr, ytr, *, seed, lr, patch, posisi):
+def jalankan(Xtr, ytr, *, seed, lr, patch, posisi, bobot_aksi):
     torch.set_num_threads(min(torch.get_num_threads(), 4))
     torch.manual_seed(seed)
     model = PatchTransformer(Xtr.shape[1:], patch, posisi=posisi)
     # Samakan RNG dropout antar-ablation terlepas dari inisialisasi posisi.
     torch.manual_seed(seed)
     t0 = time.perf_counter()
-    latih(model, torch.from_numpy(Xtr), torch.as_tensor(ytr, dtype=torch.float32), seed, lr)
+    latih(model, torch.from_numpy(Xtr), torch.as_tensor(ytr, dtype=torch.float32), seed, lr, bobot_aksi)
     return model, time.perf_counter() - t0

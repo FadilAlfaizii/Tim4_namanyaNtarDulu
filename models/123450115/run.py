@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -18,6 +19,18 @@ from src.protokol import data, evaluate  # noqa: E402
 
 FOLDER = Path(__file__).resolve().parent.name
 JALUR = "trf"
+
+
+def ringkas_aksi(target, prediksi):
+    metrik = evaluate.metrik(target, prediksi)
+    f1 = {nama: metrik.get(f"f1_{nama}") for nama in data.AKSI}
+    terukur = [nilai for nilai in f1.values() if nilai is not None]
+    return {
+        "n_jendela": len(target),
+        "positif_aksi": {nama: metrik[f"positif_{nama}"] for nama in data.AKSI},
+        "f1_aksi": f1,
+        "macro_f1_aksi": round(float(np.mean(terukur)), 6) if terukur else None,
+    }
 
 
 def muat_model():
@@ -50,9 +63,13 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=jalur.LAJU_BELAJAR)
     ap.add_argument("--patch", type=int, nargs=2, default=jalur.PATCH, metavar=("MEL", "FRAME"))
     ap.add_argument("--tanpa-posisi", action="store_true")
+    ap.add_argument("--tanpa-bobot-aksi", action="store_true")
     a = ap.parse_args()
     patch = tuple(a.patch)
-    standar = patch == jalur.PATCH and a.lr == jalur.LAJU_BELAJAR and not a.tanpa_posisi
+    geser = data.geser_aktif()
+    bobot_aksi = not a.tanpa_bobot_aksi
+    standar = (patch == jalur.PATCH and a.lr == jalur.LAJU_BELAJAR and not a.tanpa_posisi
+               and geser == data.GESER_ISYARAT and bobot_aksi)
     if not np.isfinite(a.lr) or a.lr <= 0:
         ap.error("--lr harus bernilai positif dan hingga")
     if a.final:
@@ -70,7 +87,9 @@ def main() -> None:
         ap.error(f"Ukuran patch harus membagi setiap sumbu masukan {bentuk}")
 
     posisi = not a.tanpa_posisi
-    model, durasi = jalur.jalankan(Xtr, ytr, seed=a.seed, lr=a.lr, patch=patch, posisi=posisi)
+    model, durasi = jalur.jalankan(
+        Xtr, ytr, seed=a.seed, lr=a.lr, patch=patch, posisi=posisi, bobot_aksi=bobot_aksi,
+    )
     tersedia = (ytr != data.ANOTASI_TIDAK_PASTI).any(axis=0)
     logit_val = jalur.prediksi(model, Xva)
     prob_val = jalur.probabilitas(logit_val)
@@ -81,14 +100,22 @@ def main() -> None:
         prob_test = jalur.probabilitas(jalur.prediksi(model, Xte))
         pred_test = (prob_test >= ambang).astype(np.int8)
 
-    konfigurasi = f"patch-{patch[0]}x{patch[1]}_lr-{a.lr:g}_pos-{int(posisi)}"
-    relatif = Path(FOLDER) if a.final else Path(FOLDER, "eksperimen", konfigurasi, f"seed-{a.seed}")
-    print(f"Konfigurasi: {konfigurasi}, parameter: {sum(p.numel() for p in model.parameters())}")
+    konfigurasi = f"patch-{patch[0]}x{patch[1]}_lr-{a.lr:g}_pos-{int(posisi)}_geser-{geser}_bobot-{int(bobot_aksi)}"
+    relatif = Path(FOLDER) if a.final else Path(FOLDER, "sprint2", konfigurasi, f"seed-{a.seed}")
+    print(f"Konfigurasi: {konfigurasi}")
     print("Ambang validasi:", dict(zip(data.LABEL, [round(float(nilai), 2) for nilai in ambang])))
     out = tulis_hasil(relatif, a.seed, pred_val, pred_test, logit_val, durasi, a.perangkat)
+    tanpa_alat = (yva[:, len(data.AKSI):] == 0).all(axis=1)
+    tambahan = {
+        "parameter": sum(p.numel() for p in model.parameters()),
+        "semua": ringkas_aksi(yva, pred_val),
+        "tanpa_alat": ringkas_aksi(yva[tanpa_alat], pred_val[tanpa_alat]),
+        "dengan_alat": ringkas_aksi(yva[~tanpa_alat], pred_val[~tanpa_alat]),
+    }
+    (out / "tambahan.json").write_text(json.dumps(tambahan, indent=2) + "\n", encoding="utf-8")
     if standar and not a.final:
         tujuan = AKAR / "results" / FOLDER
-        for nama in ("pred_val.npy", "logit_val.npy", "metrics.json"):
+        for nama in ("pred_val.npy", "logit_val.npy", "metrics.json", "tambahan.json"):
             shutil.copyfile(out / nama, tujuan / nama)
 
 

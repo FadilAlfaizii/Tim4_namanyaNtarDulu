@@ -1,5 +1,7 @@
 # Catatan Model 123450076 — Jalur Transfer Learning
 
+Komparasi tim Sprint 2 memakai backbone beku, 25 epoch, pemilihan epoch berdasarkan macro-F1 validasi, koreksi label dari pemuat data, dan tujuh keluaran aktif. Tabel di bawah ini mengarsipkan eksperimen pengembangan yang memakai cakupan label dan pembagian berbeda. Lihat [komparasi tim](../../reports/hasil_komparasi.md) untuk angka pada protokol aktif.
+
 ## 1. Alasan Optimizer & Penyempurnaan Sprint 2
 
 Arsitektur menggunakan **MobileNetV3-Small** pralatih ImageNet-1K (`1.076.519` parameter total: `927.008` pada *backbone* `features` dan `149.511` pada *classifier head*; median latensi CPU `17.12 ms` per sampel):

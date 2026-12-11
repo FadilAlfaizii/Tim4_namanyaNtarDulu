@@ -1,0 +1,51 @@
+{
+  "parameter": 46471,
+  "semua": {
+    "n_jendela": 209,
+    "positif_aksi": {
+      "buka_pintu": 23,
+      "tutup_pintu": 42,
+      "ketuk_meja": 44,
+      "letakkan_gelas": 48
+    },
+    "f1_aksi": {
+      "buka_pintu": 0.17647058823529413,
+      "tutup_pintu": 0.11904761904761904,
+      "ketuk_meja": 0.45454545454545453,
+      "letakkan_gelas": 0.2184873949579832
+    },
+    "macro_f1_aksi": 0.242138
+  },
+  "tanpa_alat": {
+    "n_jendela": 27,
+    "positif_aksi": {
+      "buka_pintu": 6,
+      "tutup_pintu": 9,
+      "ketuk_meja": 3,
+      "letakkan_gelas": 6
+    },
+    "f1_aksi": {
+      "buka_pintu": 0.4,
+      "tutup_pintu": 0.0,
+      "ketuk_meja": 0.13333333333333333,
+      "letakkan_gelas": 0.24
+    },
+    "macro_f1_aksi": 0.193333
+  },
+  "dengan_alat": {
+    "n_jendela": 182,
+    "positif_aksi": {
+      "buka_pintu": 17,
+      "tutup_pintu": 33,
+      "ketuk_meja": 41,
+      "letakkan_gelas": 42
+    },
+    "f1_aksi": {
+      "buka_pintu": 0.13793103448275862,
+      "tutup_pintu": 0.13333333333333333,
+      "ketuk_meja": 0.5052631578947369,
+      "letakkan_gelas": 0.2127659574468085
+    },
+    "macro_f1_aksi": 0.247323
+  }
+}

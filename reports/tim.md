@@ -22,6 +22,12 @@ Audit energi pada 25 kondisi tanpa alat menghasilkan AUROC 0,2738 untuk geser 0 
 
 Transformer layak dipilih bila prioritasnya macro-F1 dan semua metode memenuhi anggaran CPU. Random Forest yang disetel layak dipilih bila waktu pelatihan menjadi batas utama. Skor berasal dari satu split validasi dan hasil uji belum tersedia.
 
+## Purwarupa inferensi Sprint 2
+
+Transformer dipilih untuk pencatat peristiwa. Pada tiga seed, macro-F1 aksi Transformer adalah 0,2484 ± 0,0055, didukung ablasi pembobotan aksi yang menaikkan skor seed 1 dari 0,2190 ke 0,2421. CNN mencapai akurasi label lebih tinggi (0,8788), dengan F1 nol pada tiga aksi. Non-DL yang disetel mencapai macro-F1 tujuh label 0,5024, sementara Transformer mencapai 0,5628. Pada 67 klip 4 detik utuh dari ulangan validasi 4 dan 6, seed 3 yang diekspor mencapai akurasi 100% untuk masing-masing alat dan 23,88% untuk aksi lima kelas. Akurasi aksi membatasi penggunaan purwarupa pada pencatatan alat dan saran aksi yang perlu ditinjau manusia.
+
+Artefak ONNX berukuran **222,40 KB** (222.402 byte). Median latensi satu klip 4 detik adalah **7,63 ms** dari PCM di memori ke prediksi, dengan **1,13 ms** untuk model dan dekode saat log-mel siap. Pengukuran di CPU AMD Ryzen 5 7535HS memakai ONNX Runtime 1.32.0 dengan satu thread, 10 pemanasan dan 50 pengulangan pada kondisi validasi 6. CNN memiliki lebih sedikit parameter (25.319 vs 46.471). Ukuran 222,40 KB dan latensi di bawah 8 ms pada pengukuran ini mendukung pemilihan Transformer untuk purwarupa, sambil mempertahankan F1 aksi yang lebih tinggi. [Artefak ONNX](../deploy/transformer.onnx) · [Contoh validasi dan penggunaan](../README.md#purwarupa-pencatat-peristiwa)
+
 ## Pembagian kerja
 
 | Anggota | NIM | Jalur | Catatan eksperimen |

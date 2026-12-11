@@ -65,6 +65,7 @@ def latih_dan_prediksi(
     import torch
     import torch.nn.functional as F
 
+    torch.set_num_threads(min(torch.get_num_threads(), 4))
     torch.manual_seed(seed)
     np.random.seed(seed)
     Xtr, ytr, Xva, _, Xte, _ = data.muat(sertakan_uji=final)

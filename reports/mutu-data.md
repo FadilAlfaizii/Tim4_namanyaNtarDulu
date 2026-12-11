@@ -73,3 +73,13 @@ Random Forest atas MFCC + fitur transien, validasi silang per ulangan (6 lipatan
 - Rekaman berbising tinggi: puncak spektrum saat hening di ±47 Hz (dengung listrik 50 Hz dan harmoniknya), dan 18 dari 19 berkas audio memuat sampel terpotong (paling banyak 0.094 % sampel). Tingkat suara total saat hening, kipas, pompa, dan buzzer hampir sama (tabel di bawah), tetapi spektrumnya tetap membedakan alat (lihat F1 alat di reports/kesalahan.md).
 - 35 dari 240 kondisi dikeluarkan karena keadaan alat menurut ESP32 berbeda dari label; 32 di antaranya dalam 90 s dari sambungan Wi-Fi ESP32 yang putus (08:44:51, 08:45:03, 08:51:39, 08:52:28, 09:00:28).
 - Label aksi meleset 2 kondisi: bunyi aksi terdengar 2 kondisi setelah kondisi berlabel aksi itu (AUROC 0.416 tanpa geser, 0.828 dengan geser 2). Protokol memakai GESER_ISYARAT = 2.
+
+## Audit ulang protokol Sprint 2
+
+`python -m src.protokol.mutu` mengukur apakah puncak rasio energi pada kondisi tanpa alat aktif membedakan adanya aksi dari diam. Audit memakai 25 kondisi dan mengambil skor maksimum dari jendela 1 detik setiap kondisi.
+
+| Geser kondisi | −2 | −1 | 0 | +1 | +2 | +3 | +4 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AUROC | 0,4514 | 0,0435 | 0,2738 | 0,4286 | 0,7262 | 0,6304 | 0,5300 |
+
+Geser +2 menghasilkan AUROC tertinggi. Angka di atas memakai jendela dan penyaringan protokol Sprint 2, sehingga catatan audit klip penuh sebelumnya menggunakan perhitungan berbeda. Audit memakai sinyal energi tanpa pelatihan model.

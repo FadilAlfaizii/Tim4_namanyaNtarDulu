@@ -51,7 +51,10 @@ run_all.py         satu perintah: jalankan semua model dan rakit tabel komparasi
    Setiap run menulis `results/<nim>/metrics.json` lewat `src.protokol.evaluate`. Local Runner
    memeriksanya (skema `metrik/seed/data_hash`, isi sama dengan HEAD) saat *Periksa artefak*
    ditekan di aplikasi DSWorkbench.
-3. Perintah reproduksi tim (dinilai pada sprint terakhir): `python run_all.py`.
+3. Jalankan `python run_all.py --seeds 1 2 3` untuk membandingkan baseline MFCC dasar,
+   non-DL yang disetel, CNN, transfer learning, dan Transformer. Runner menilai ulang
+   prediksi validasi dan memeriksa hash tiap run sebelum menulis tabel. Gunakan
+   `python -m src.protokol.analisis` untuk matriks aksi dari seed terakhir.
 
 ## Yang dibakukan untuk Tim 04
 

@@ -19,7 +19,6 @@ HIPER = {
     "wd": 1e-4,
     "skala": 1,
     "beku_backbone": True,   # False: L0 (fine-tune penuh), True: L1 (kepala saja), "bertahap": unfreeze bertahap
-    "geser_aksi": -2,        # 0: A0 (audio k <- label aksi k), -2: A1 (audio k <- label aksi k-2)
     "tanpa_alat": False,     # False: S0 (semua klip), True: S1 (hanya klip tanpa kipas/pompa/buzzer)
 }
 
@@ -62,17 +61,8 @@ def _siapkan_label_dan_subset(X, y, *, filter_klip: bool):
     if y_baru.ndim != 2 or y_baru.shape[1] < 7:
         return X, y_baru, {"n_total": int(len(X)), "n_dipakai": int(len(X))}
 
-    # Ablation 1 (A0 vs A1): koreksi pergeseran label aksi (audio k <- label aksi k + geser_aksi)
-    geser = int(HIPER["geser_aksi"])
+    # Koreksi A0/A1 sudah diterapkan pemuat menurut nomor kondisi.
     sel_aksi_valid = int((y_baru[:, :4] != mask_tp).sum())
-    if geser != 0 and sel_aksi_valid > 0:
-        aksi_lama = y_baru[:, :4].copy()
-        aksi_geser = np.full_like(aksi_lama, mask_tp)
-        if geser < 0 and len(y_baru) > abs(geser):
-            aksi_geser[abs(geser) :] = aksi_lama[: -abs(geser)]
-        elif geser > 0 and len(y_baru) > geser:
-            aksi_geser[:-geser] = aksi_lama[geser:]
-        y_baru[:, :4] = aksi_geser
 
     # Ablation 2 (S0 vs S1): subset klip tanpa alat nyala (kipas=0, pompa=0, buzzer=0)
     mask_tanpa_alat = (y_baru[:, 4:7] == 0).all(axis=1)
@@ -186,7 +176,6 @@ HIPER.update({
     "lr": 1e-3,
     "wd": 1e-3,
     "beku_backbone": True,
-    "geser_aksi": -2,
     "tanpa_alat": False,
 })
 
@@ -198,10 +187,6 @@ elif _ABLATION == "L1":
     HIPER.update({"beku_backbone": True, "lr": 1e-3})
 elif _ABLATION == "L1_gradual":
     HIPER.update({"beku_backbone": "bertahap", "lr": 1e-3})
-elif _ABLATION == "A0":
-    HIPER.update({"geser_aksi": 0})
-elif _ABLATION == "A1":
-    HIPER.update({"geser_aksi": -2})
 elif _ABLATION == "S0":
     HIPER.update({"tanpa_alat": False})
 elif _ABLATION == "S1":

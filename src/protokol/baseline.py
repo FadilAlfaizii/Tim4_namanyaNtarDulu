@@ -64,6 +64,7 @@ def _rekap_3_seed(exp_dir, tag_konfig: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--nama-hasil", choices=["baseline", "non_dl"], default="baseline")
     ap.add_argument(
         "--fitur",
         default=FITUR_DEFAULT,
@@ -101,11 +102,11 @@ def main() -> None:
         pred[:, i] = model.predict(Xva_f)
     durasi = time.perf_counter() - t0
 
-    base_dir = AKAR / "results" / "baseline"
+    base_dir = AKAR / "results" / a.nama_hasil
     base_dir.mkdir(parents=True, exist_ok=True)
     out = base_dir / "pred_val.npy"
     np.save(out, pred, allow_pickle=False)
-    evaluate.simpan("baseline", "mfcc_rf", a.seed, str(out), durasi, "cpu")
+    evaluate.simpan(a.nama_hasil, "mfcc_rf", a.seed, str(out), durasi, "cpu")
 
     # Simpan salinan per varian & seed agar hasil ablation dan 3-seed tidak saling menimpa
     tag_konfig = f"fitur-{a.fitur}_bobot-{a.bobot_kelas}"

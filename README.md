@@ -98,8 +98,8 @@ python run_all.py --seeds 1
 Get-Content -Encoding utf8 reports/hasil_komparasi.md
 ```
 
-Tabel komparasi memuat hasil validasi baseline MFCC + Random Forest (seed 2026) dan tiga
-jalur model (seed 1). `python run_all.py` untuk reproduksi tiga seed.
+Perintah demo memakai seed 1 untuk baseline, non-DL, dan tiga jalur model.
+Gunakan `python run_all.py --seeds 1 2 3` untuk komparasi Sprint 2 lengkap.
 
 Jika direktori cache PyTorch bawaan tidak bisa ditulis, jalankan
 `$env:TORCH_HOME = Join-Path $PWD 'data/.torch-cache'` sebelum menjalankan `run_all.py`.

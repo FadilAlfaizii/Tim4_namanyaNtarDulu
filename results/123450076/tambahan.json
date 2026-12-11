@@ -1,0 +1,23 @@
+{
+  "epoch_terbaik": 12,
+  "ablation": "final_L1",
+  "param_trainable": 598023,
+  "data_latih": {
+    "n_total": 184,
+    "n_dipakai": 184,
+    "n_tanpa_alat": 24,
+    "sel_aksi_valid": 736
+  },
+  "data_val": {
+    "n_total": 209,
+    "n_dipakai": 209,
+    "n_tanpa_alat": 27,
+    "sel_aksi_valid": 836
+  },
+  "val_acc_aksi": 0.791866,
+  "val_macro_f1_aksi": 0.207912,
+  "val_macro_f1_alat": 0.748916,
+  "val_n_tanpa_alat": 27,
+  "val_macro_f1_aksi_tanpa_alat": 0.258929,
+  "parameter": 1525031
+}

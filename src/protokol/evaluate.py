@@ -58,7 +58,7 @@ def simpan(nim, model, seed, pred_val, durasi, perangkat, pred_test=None):
     }
     out = AKAR / "results" / nim / "metrics.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(keluaran, indent=2) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(keluaran, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(keluaran, indent=2))
 
 

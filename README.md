@@ -4,6 +4,49 @@ Tim 04 mengerjakan **klasifikasi multi-label peristiwa suara di meja** untuk Cap
 Learning Program Studi Sains Data ITERA. Tiga jalur model memakai rekaman meja dan protokol
 evaluasi yang sama. Setiap anggota bertanggung jawab atas satu keluarga model dan satu folder.
 
+## Purwarupa pencatat peristiwa
+
+Satu klip WAV mono 4 detik menghasilkan satu aksi (diam, buka pintu, tutup pintu,
+ketuk meja, atau letakkan gelas) dan status kipas, pompa, serta buzzer. Purwarupa
+memakai Transformer seed 3. Model ini mencapai macro-F1 validasi **0,5628 ± 0,0060**
+untuk tujuh label dan **0,2484 ± 0,0055** untuk empat aksi pada tiga seed. Purwarupa
+ONNX memberi akurasi **100% per alat** dan **23,88% aksi lima kelas** pada 67 klip
+validasi utuh. Deteksi alat berjalan baik pada sesi ini, sedangkan prediksi aksi
+masih perlu diperiksa manusia.
+
+Artefak [Transformer ONNX](deploy/transformer.onnx) berukuran **222,40 KB**
+(222.402 byte). Latensi median untuk satu klip 4 detik adalah **7,63 ms**, termasuk
+resampling, log-mel, inferensi, dan dekode. Inferensi plus dekode dengan log-mel
+siap adalah **1,13 ms**. Pengukuran memakai CPU AMD Ryzen 5 7535HS, ONNX Runtime
+1.32.0 dengan satu thread, 10 pemanasan dan 50 pengulangan. Pengukuran dimulai
+dari PCM di memori setelah model dimuat. Tiga jendela `[1, 2)`, `[2, 3)`,
+dan `[3, 4)` mengikuti protokol Sprint 2. Skor dirata-ratakan sebelum softmax
+lima aksi dan sigmoid tiga alat.
+
+Contoh berikut mengambil kondisi validasi utuh pertama untuk tiap aksi menurut
+nomor kondisi. Label aksi sudah memakai koreksi `+2`. Urutan status alat adalah
+**kipas / pompa / buzzer**, dengan `1` untuk nyala dan `0` untuk mati.
+
+| Kondisi | Ulangan | Label aksi | Prediksi aksi | Label alat | Prediksi alat |
+|---:|---:|---|---|:---:|:---:|
+| 14 | 4 | diam | diam | 1/1/1 | 1/1/1 |
+| 37 | 4 | buka pintu | diam | 0/1/0 | 0/1/0 |
+| 24 | 4 | tutup pintu | ketuk meja | 1/1/0 | 1/1/0 |
+| 11 | 4 | ketuk meja | tutup pintu | 1/0/0 | 1/0/0 |
+| 6 | 6 | letakkan gelas | tutup pintu | 1/0/0 | 1/0/0 |
+
+Jalankan dari root repo dengan WAV PCM mono 16-bit pada 16 atau 48 kHz.
+
+```bash
+python -m pip install -r deploy/requirements.txt
+python -m deploy.inferensi klip.wav
+```
+
+Bangun ulang artefak dengan `python -m pip install -r requirements.txt -r deploy/requirements.txt onnx`,
+lalu `python -m deploy.ekspor --wav-demo data/bmin-validasi.wav` setelah arsip sesi
+dari manifest tersedia. Perintah ekspor juga memeriksa keluaran ONNX terhadap
+PyTorch pada klip validasi dan mencetak ulang tabel contoh serta latensi.
+
 ## Struktur
 
 ```text

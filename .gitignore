@@ -21,3 +21,4 @@ rencana/PERSIAPAN-TIM04-16-NOV.md
 *.npy
 *.pt
 *.onnx
+!deploy/transformer.onnx
